@@ -453,10 +453,15 @@ function hostedCallMcpTool() {
   return Promise.reject(new Progress("no-bridge"));
 }
 
-/* True when the bridge is right here (Cowork, or a companion running inside it). */
-function isNative() { return hasBridge() && !(BUILD_MODE === "hosted" && window.__coworkBridge !== "native"); }
-/* True when this page should reach Cowork in a popup for its data. */
-function shouldBridge() { return !hasBridge() && BUILD_MODE === "hosted"; }
+/* True when the bridge is right here. The Cowork bridge is the real signal, so
+   whenever window.cowork exists — i.e. this page is actually running inside
+   Cowork — we use the already-connected data directly, hosted build or not. The
+   visitor's Cowork already has the connectors set up, so there is nothing to
+   grant again: access is taken the moment the bridge is present. */
+function isNative() { return hasBridge(); }
+/* There is no in-page popup bridge: a plain browser tab can never reach the
+   data, so a hosted page outside Cowork hands the visitor off instead. */
+function shouldBridge() { return false; }
 
 async function callExec(toolName, args) {
   if (!isNative() && !shouldBridge()) throw new Progress("no-bridge");
@@ -630,19 +635,45 @@ function gateSkip() {
    The hand-off: opening this link gives the visitor the page; taking access
    happens in Cowork, under their own account. This gate drives that, and only
    releases once access has actually been taken there. */
-/* The deep link handed to the desktop app. `claude://cowork` routes the app to
-   its cowork surface — the same place the dashboard runs. */
-function coworkHandoffUrl() {
-  return COWORK_SCHEME;
+/* The dashboard, as a public URL. On the hosted page we hand this to the Cowork
+   app so the app can open it directly — the visitor lands straight on the
+   dashboard, already live, instead of on a blank app surface. */
+function selfUrl() {
+  try { return location.href.split("#")[0]; } catch (e) { return ""; }
 }
-/* Open the already-installed Cowork desktop app directly. On the open web we
-   navigate to the claude:// scheme — the OS routes it to the app (no download,
-   no browser sign-in, no re-connecting). A same-tab scheme navigation is not
-   pop-up-blocked, so the app opens without a permission prompt. */
+/* A single prompt that tells the already-signed-in Cowork app to open this
+   dashboard. Handed to the app in one tap, it removes the "now paste the link
+   into a Cowork session yourself" step. */
+function openPrompt() {
+  const u = selfUrl();
+  return `Open this Glance Monitor dashboard in Cowork and load it live: ${u}`;
+}
+/* Copy that prompt (and the URL) so the visitor can drop it straight into the
+   Cowork session that opens — one paste and the dashboard is running. */
+async function copyOpenPrompt() {
+  let copied = false;
+  try { await navigator.clipboard.writeText(openPrompt()); copied = true; } catch (e) {}
+  toast(copied ? "Copied — paste it into the Cowork session" : "Select the box and copy it");
+  return copied;
+}
+/* Open the already-installed Cowork desktop app directly. The app registers the
+   claude:// scheme, so the OS routes straight to it — no download, no browser
+   sign-in, no re-connecting. We ALSO copy the open-prompt to the clipboard so
+   the moment the app is up, the visitor can paste it and land on the dashboard. */
 function openInCowork() {
+  try { navigator.clipboard.writeText(openPrompt()); } catch (e) {}
   try { window.location.href = coworkHandoffUrl(); } catch (e) {}
   // If no handler was registered the page simply stays put; offer the fallback.
-  setTimeout(() => { const n = $("handoffNote"); if (n && document.visibilityState === "visible") n.textContent = "Cowork didn't open? Make sure the desktop app is installed and signed in, then tap the button again."; }, 1600);
+  setTimeout(() => {
+    const n = $("handoffNote");
+    if (n && document.visibilityState === "visible")
+      n.innerHTML = "Cowork didn't open? Make sure the desktop app is installed and signed in, then tap the button again — or use <b>Copy open-prompt</b> and paste it into Cowork.";
+  }, 1600);
+}
+/* The deep link handed to the desktop app. `claude://cowork` routes the app to
+   its cowork surface, which is where the dashboard runs. */
+function coworkHandoffUrl() {
+  return COWORK_SCHEME;
 }
 function showHostedGate(step) {
   const s = step || 1;
@@ -659,17 +690,18 @@ function showHostedGate(step) {
   }
   $("gateBody").innerHTML = `
     <div class="gate-badge">◎</div>
-    <h3>Grant access to continue</h3>
-    <p>Glance Monitor runs inside Cowork, where it reads merchant, website and settlement records under your own access. Cowork is already installed and signed in — one tap opens it with this dashboard, using your existing login and connectors. No download, no setup.</p>
+    <h3>Open the dashboard</h3>
+    <p>Glance Monitor runs inside Cowork, reading merchant, website and settlement records under your own access. Cowork is already installed and signed in, with your connectors ready — one tap opens it and takes your existing access automatically. Nothing to set up.</p>
     <div class="gate-steps">
-      ${gateStep(1, "Your Cowork app opens with the dashboard, under your own account.", s === 1 ? "now" : (s > 1 ? "done" : ""))}
-      ${gateStep(2, "It takes your existing access there. This page updates itself once it's granted.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
+      ${gateStep(1, "Your Cowork app opens, using your existing login and connectors.", s === 1 ? "now" : (s > 1 ? "done" : ""))}
+      ${gateStep(2, "Access is taken automatically — no connectors to re-add.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
       ${gateStep(3, "Everything is good to go.", "")}
     </div>
     <div class="row">
       <button class="primary" onclick="openInCowork()">${s === 1 ? "Open in Cowork" : "Open Cowork again"}</button>
+      <button class="ghost" onclick="copyOpenPrompt()">Copy open-prompt</button>
     </div>
-    <div class="sub" id="handoffNote">Opens the desktop app directly — no browser tab, no re-login.</div>`;
+    <div class="sub" id="handoffNote">Opens the desktop app directly — no browser tab, no re-login. We also copy a one-line prompt: paste it into the Cowork session to land on the dashboard.</div>`;
   $("gateOverlay").classList.remove("hidden");
 }
 /* First load in a plain browser: the visitor is one tap from the app. We show
@@ -999,17 +1031,16 @@ function boot() {
   $("relayName").addEventListener("input", () => { $("relayMsg").value = buildRelayText($("query").value.trim() || "—"); });
   syncPills(); syncMonth();
 
-  // Access handshake. Inside Cowork we take access silently and go straight
-  // through; in a plain browser (hosted link) there is no bridge in this tab,
-  // so we block on the gate — which hands the visitor off to Cowork to grant
-  // access under their own account — unless they have already granted it here.
+  // Access handshake. Whenever the Cowork bridge is present — i.e. this page is
+  // actually running inside Cowork — we take access automatically and go
+  // straight through: the visitor's Cowork already has the connectors set up,
+  // so there is nothing to grant again. Only a plain browser (the hosted link,
+  // no bridge in this tab) blocks on the gate, which hands the visitor off to
+  // Cowork, where access is taken under their own account.
   probeLive(true).then(() => {
     if (state.accessGranted) { confirmGrantToOrigin(); return; }
-    let granted = false;
-    try { granted = localStorage.getItem(GRANT_KEY) === "1"; } catch (e) {}
-    if (granted) { state.accessGranted = true; setChip("live", "Live data connected"); showConnectStrip(false); return; }
-    if (!isNative()) { autoHandoff(); return; }
-    showGate(1);
+    if (isNative()) { showGate(1); return; }
+    autoHandoff();
   });
 }
 boot();
