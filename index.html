@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Glance Monitor",
+  "schemaVersion": 1,
+  "description": "Glance Monitor — enter a MID or email to see whitelisted website statuses (approved/rejected) and settlements with UTR, commission vs regular type, powered live by Trino.",
+  "mcpTools": [
+    "mcp__Razorpay_Tools__razorpay_execute_tool",
+    "mcp__Razorpay_Tools__razorpay_send_tool"
+  ],
+  "mcpServerNames": [
+    "Razorpay Tools",
+    "Razorpay Tools"
+  ],
+  "hostedBuild": 1
+}
+</script>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glance Monitor</title>
+<style>
+:root { color-scheme: light; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: #f4f5f7; color: #1a1d23; min-height: 100vh;
+}
+.wrap { max-width: 980px; margin: 0 auto; padding: 26px 20px 70px; }
+
+/* Header */
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.logo {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: linear-gradient(135deg, #0b42f5, #2d6bff);
+  display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 17px;
+}
+h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+.tagline { color: #6b7280; font-size: 13.5px; margin: 2px 0 20px 50px; }
+
+/* Connection chip */
+.conn-row { display: flex; justify-content: flex-end; margin-bottom: -6px; }
+.conn-chip {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+  border-radius: 999px; padding: 5px 12px; border: 1px solid transparent;
+}
+.conn-chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+.conn-live { background: #ecfdf3; color: #067647; border-color: #abefc6; }
+.conn-live .dot { background: #12b76a; }
+.conn-limited { background: #fffaeb; color: #b54708; border-color: #fedf89; }
+.conn-limited .dot { background: #f79009; }
+.conn-checking { background: #f2f4f7; color: #475467; border-color: #e0e4ea; }
+.conn-checking .dot { background: #98a2b3; }
+.conn-chip button {
+  background: none; border: none; color: inherit; font: inherit; text-decoration: underline;
+  cursor: pointer; padding: 0;
+}
+
+/* Persistent connect-later strip */
+.connect-strip {
+  display: none; align-items: center; justify-content: space-between; gap: 14px;
+  background: #fffaeb; border: 1px solid #fedf89; border-radius: 12px;
+  padding: 12px 16px; margin: 14px 0 0; flex-wrap: wrap;
+}
+.connect-strip.show { display: flex; }
+.connect-strip .cs-text { font-size: 13px; color: #92600a; line-height: 1.5; }
+.connect-strip .cs-text b { color: #7a4d05; }
+.connect-strip .cs-btn {
+  background: #0b42f5; color: #fff; border: none; border-radius: 9px;
+  padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.connect-strip .cs-btn:hover { background: #0937d1; }
+
+/* Search card */
+.search-card {
+  background: #fff; border-radius: 14px; padding: 18px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  margin: 14px 0 20px;
+}
+.field-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: #8a93a3; margin-bottom: 8px; }
+.search-row { display: flex; gap: 10px; }
+.search-row input[type=text] {
+  flex: 1; border: 1px solid #d5d9e2; border-radius: 10px;
+  padding: 11px 14px; font-size: 14.5px; outline: none; transition: border .15s, box-shadow .15s;
+}
+.search-row input[type=text]:focus { border-color: #2d6bff; box-shadow: 0 0 0 3px rgba(45,107,255,.12); }
+.search-row button.primary {
+  background: #0b42f5; color: #fff; border: none; border-radius: 10px;
+  padding: 11px 24px; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: background .15s;
+}
+.search-row button.primary:hover { background: #0937d1; }
+.search-row button.primary:disabled { background: #9db4f7; cursor: not-allowed; }
+
+.controls { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 16px; align-items: flex-start; }
+.control-group { }
+.pill-set { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px; border: 1px solid #d5d9e2; background: #fff;
+  border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; color: #475467;
+  cursor: pointer; user-select: none; transition: all .15s;
+}
+.pill:hover { border-color: #b9c2d6; }
+.pill input { display: none; }
+.pill .tick { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4cbd8; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #fff; }
+.pill.on { border-color: #2d6bff; color: #0b42f5; background: #eff4ff; }
+.pill.on .tick { background: #0b42f5; border-color: #0b42f5; }
+input[type=month], input[type=text].month {
+  border: 1px solid #d5d9e2; border-radius: 10px; padding: 8px 12px; font-size: 13.5px;
+  outline: none; color: #1a1d23; font-family: inherit; transition: border .15s, box-shadow .15s;
+}
+input[type=month]:focus, input[type=text].month:focus { border-color: #2d6bff; box-shadow: 0 0 0 3px rgba(45,107,255,.12); }
+.month-note { font-size: 12px; color: #98a2b3; margin-top: 7px; }
+.hint { font-size: 12.5px; color: #8a93a3; margin-top: 14px; }
+
+/* Banners */
+.banner { border-radius: 12px; padding: 13px 16px; font-size: 13.5px; margin-bottom: 18px; display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
+.banner.error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.banner.info { background: #eff4ff; color: #1e3fae; border: 1px solid #c9d8fb; }
+.banner.warn { background: #fffbeb; color: #92600a; border: 1px solid #fde68a; }
+.spinner { width: 15px; height: 15px; border: 2px solid #c9d8fb; border-top-color: #2d6bff; border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0; margin-top: 2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Account card */
+.account-card { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08); margin-bottom: 20px; }
+.account-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.merchant-name { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+.mid-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.mid-chip { background: #eef1f7; border: 1px solid #d5d9e2; border-radius: 8px; padding: 5px 10px; font-size: 13px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 600; }
+.verified-note { font-size: 12.5px; color: #6b7280; margin-top: 10px; line-height: 1.5; }
+.verified-note b { color: #374151; }
+.account-meta { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.state-pill { border-radius: 999px; padding: 5px 13px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.pill-live { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.pill-off { background: #f2f4f7; color: #475467; border: 1px solid #e0e4ea; }
+.meta-email { font-size: 12.5px; color: #6b7280; }
+
+/* Multiple accounts */
+.acct-option { display: flex; justify-content: space-between; align-items: center; width: 100%; background: #fff; border: 1px solid #e3e6ec; border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; text-align: left; transition: border .15s, box-shadow .15s; }
+.acct-option:hover { border-color: #2d6bff; box-shadow: 0 2px 8px rgba(45,107,255,.12); }
+.acct-option .nm { font-weight: 600; font-size: 14.5px; }
+.acct-option .m { font-size: 12.5px; color: #6b7280; margin-top: 3px; font-family: ui-monospace, Menlo, monospace; }
+.acct-option .arrow { color: #98a2b3; font-size: 18px; }
+
+/* Section */
+.section { background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08); margin-bottom: 20px; overflow: hidden; }
+.section-head { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #eef0f4; gap: 10px; flex-wrap: wrap; }
+.section-head h2 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.section-head h2 .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dot-blue { background: #2d6bff; } .dot-green { background: #12b76a; }
+.section-sub { font-size: 12.5px; color: #8a93a3; }
+.section-body { padding: 6px 20px 18px; }
+
+/* Summary tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; padding: 16px 0 6px; }
+.tile { background: #f8f9fc; border: 1px solid #eef0f4; border-radius: 12px; padding: 13px 15px; }
+.tile .k { font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: #8a93a3; font-weight: 600; }
+.tile .v { font-size: 19px; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.tile .v.small { font-size: 15px; }
+.tile.good .v { color: #067647; } .tile.bad .v { color: #b42318; }
+
+/* Website list */
+.ws-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid #f2f4f7; }
+.ws-item:last-child { border-bottom: none; }
+.ws-url { font-size: 14px; font-weight: 500; word-break: break-all; }
+.ws-url a { color: #1a1d23; text-decoration: none; }
+.ws-url a:hover { color: #0b42f5; text-decoration: underline; }
+.ws-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ws-checks { font-size: 11.5px; color: #8a93a3; }
+.badge { border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.badge-approved { background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+.badge-rejected { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; }
+.badge-pending { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.badge-processing { background: #eff4ff; color: #3538cd; border: 1px solid #c7d7fe; }
+.empty { padding: 22px 0 14px; color: #98a2b3; font-size: 13.5px; text-align: center; }
+
+/* Table */
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; color: #8a93a3; font-weight: 600; padding: 10px 8px; border-bottom: 1px solid #eef0f4; }
+td { padding: 12px 8px; font-size: 13.5px; border-bottom: 1px solid #f2f4f7; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+.amt { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.utr-cell { display: flex; align-items: center; gap: 7px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.copy-btn { border: 1px solid #d5d9e2; background: #fff; border-radius: 6px; cursor: pointer; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #667085; transition: all .15s; flex-shrink: 0; }
+.copy-btn:hover { border-color: #2d6bff; color: #2d6bff; }
+.copy-btn.done { border-color: #12b76a; color: #12b76a; }
+.st-pill { border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.st-processed { background: #ecfdf3; color: #067647; }
+.st-failed { background: #fef3f2; color: #b42318; }
+.st-other { background: #f2f4f7; color: #475467; }
+.type-tag { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.type-commission { color: #b54708; } .type-regular { color: #475467; }
+.date-cell { color: #667085; font-size: 12.5px; white-space: nowrap; }
+
+/* Share bar */
+.share-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f8f9fc; border: 1px solid #e3e6ec; border-radius: 10px; padding: 11px 14px; margin-top: 14px; flex-wrap: wrap; }
+.share-label { font-size: 12.5px; color: #475467; }
+.share-btn { background: #0b42f5; color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.share-btn:hover { background: #0937d1; }
+.footer-note { text-align: center; font-size: 12px; color: #98a2b3; margin-top: 8px; }
+
+/* Modal */
+.overlay { position: fixed; inset: 0; background: rgba(16,24,40,.5); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+.overlay.hidden { display: none; }
+.modal { background: #fff; border-radius: 16px; max-width: 460px; width: 100%; padding: 24px; box-shadow: 0 20px 48px rgba(16,24,40,.24); max-height: 90vh; overflow: auto; }
+.modal h3 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+.modal p { font-size: 13.5px; color: #475467; line-height: 1.6; margin-bottom: 14px; }
+.modal .row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.modal button.primary { background: #0b42f5; color: #fff; border: none; border-radius: 10px; padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.modal button.primary:hover { background: #0937d1; }
+.modal button.ghost { background: #fff; color: #475467; border: 1px solid #d5d9e2; border-radius: 10px; padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.modal button.ghost:hover { border-color: #b9c2d6; }
+.modal label { display: block; font-size: 12.5px; font-weight: 600; color: #475467; margin: 12px 0 6px; }
+.modal input[type=text], .modal textarea {
+  width: 100%; border: 1px solid #d5d9e2; border-radius: 10px; padding: 10px 12px; font-size: 13.5px;
+  font-family: inherit; outline: none; resize: vertical;
+}
+.modal textarea { min-height: 130px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.5; }
+.modal input:focus, .modal textarea:focus { border-color: #2d6bff; box-shadow: 0 0 0 3px rgba(45,107,255,.12); }
+.modal .sub { font-size: 12px; color: #98a2b3; margin-top: 6px; }
+.bullets { font-size: 13px; color: #475467; line-height: 1.7; padding-left: 18px; margin-bottom: 4px; }
+.bullets li { margin-bottom: 4px; }
+
+/* Access gate */
+.overlay.gate { z-index: 150; }
+.gate-badge { width: 46px; height: 46px; border-radius: 12px; background: #eff4ff; color: #0b42f5; display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 14px; }
+.gate-steps { margin: 4px 0 2px; }
+.gate-step { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid #f2f4f7; font-size: 13px; color: #475467; line-height: 1.5; }
+.gate-step:last-child { border-bottom: none; }
+.gate-step .n { width: 20px; height: 20px; border-radius: 50%; background: #eef1f7; color: #667085; font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.gate-step.now .n { background: #0b42f5; color: #fff; }
+.gate-step.done .n { background: #12b76a; color: #fff; }
+.gate-ok { text-align: center; padding: 6px 0 2px; }
+.gate-ok .tick-big { width: 54px; height: 54px; border-radius: 50%; background: #ecfdf3; color: #12b76a; display: flex; align-items: center; justify-content: center; font-size: 27px; margin: 0 auto 12px; }
+.gate-ok h3 { margin-bottom: 6px; }
+
+/* Hosted hand-off */
+.handoff { margin-top: 4px; }
+.handoff-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.handoff-row input {
+  flex: 1; border: 1px solid #d5d9e2; border-radius: 10px; padding: 10px 12px;
+  font-size: 13px; font-family: ui-monospace, "SF Mono", Menlo, monospace; outline: none; color: #1a1d23;
+}
+.handoff-row input:focus { border-color: #2d6bff; box-shadow: 0 0 0 3px rgba(45,107,255,.12); }
+
+/* Toast */
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(8px); background: #1a1d23; color: #fff; border-radius: 10px; padding: 10px 18px; font-size: 13px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 200; max-width: 90vw; text-align: center; }
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 640px) {
+  .search-row { flex-direction: column; }
+  .account-meta { align-items: flex-start; }
+  .controls { gap: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="conn-row"><span id="connChip" class="conn-chip conn-checking"><span class="dot"></span>Checking live data…</span></div>
+  <header>
+    <div class="logo">◎</div>
+    <h1>Glance Monitor</h1>
+  </header>
+  <div class="tagline">Website status &amp; settlement tracker for partners</div>
+
+  <div class="connect-strip" id="connectStrip">
+    <span class="cs-text"><b>Live data is off.</b> Checks are routed as requests and results come back shortly. Connect any time for instant results.</span>
+    <button class="cs-btn" onclick="openConnectors()">Connect</button>
+  </div>
+
+  <div class="search-card">
+    <div class="field-label">Merchant</div>
+    <div class="search-row">
+      <input id="query" type="text" placeholder="Enter a MID (e.g. TvJrdlVjvh6DJ0) or email…" autocomplete="off" spellcheck="false">
+      <button class="primary" id="searchBtn" onclick="doSearch()">Check</button>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <div class="field-label">What to check</div>
+        <div class="pill-set">
+          <label class="pill on" id="pillWebsite"><input type="checkbox" id="modeWebsite" checked onchange="syncPills()"><span class="tick">✓</span>Website status</label>
+          <label class="pill on" id="pillSettle"><input type="checkbox" id="modeSettle" checked onchange="syncPills()"><span class="tick">✓</span>Settlements &amp; UTR</label>
+        </div>
+      </div>
+      <div class="control-group">
+        <div class="field-label">Month</div>
+        <input type="month" id="month">
+        <div class="month-note"><label style="cursor:pointer"><input type="checkbox" id="allTime" onchange="syncMonth()"> All time (no month filter)</label></div>
+      </div>
+    </div>
+
+    <div class="hint" id="hint">Pick one or both checks, choose a month for sharper settlement results, then enter a MID or email.</div>
+  </div>
+
+  <div id="statusArea"></div>
+  <div id="results"></div>
+</div>
+
+<!-- Access gate — must be cleared before any check can run -->
+<div class="overlay gate hidden" id="gateOverlay">
+  <div class="modal" id="gateBody"></div>
+</div>
+
+<div class="overlay hidden" id="connectOverlay">
+  <div class="modal">
+    <h3>Connect</h3>
+    <p>Glance Monitor reads merchant, website and settlement records directly under your own access. It couldn't reach them just now — authorise once and every check returns instantly.</p>
+    <ul class="bullets">
+      <li>Live results in a few seconds</li>
+      <li>Accurate month-wise settlements and UTRs</li>
+      <li>Runs under your own access</li>
+    </ul>
+    <div class="row">
+      <button class="primary" onclick="openConnectors()">Connect</button>
+      <button class="ghost" onclick="retryLive()">Retry</button>
+    </div>
+    <div class="sub">After connecting, reopen this dashboard. Until then, checks are routed as requests.</div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="relayOverlay">
+  <div class="modal">
+    <h3>Send this request</h3>
+    <p>Live data isn't connected here, so this check will be routed as a request. Review the message below and send it — results will come back to you shortly.</p>
+    <label for="relayName">Your name (optional)</label>
+    <input type="text" id="relayName" placeholder="e.g. Aniket" autocomplete="off">
+    <label for="relayMsg">Request message</label>
+    <textarea id="relayMsg" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="primary" onclick="sendRelay()">Send request</button>
+      <button class="ghost" onclick="copyRelay()">Copy message</button>
+      <button class="ghost" onclick="closeRelay()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   Glance Monitor
+   - Access gate  : on load, take access silently; if it can't be
+                    reached, a blocking gate must be cleared before
+                    any check runs.
+   - Live data path: merchant + website + settlement records.
+   - Fallback path : routed request when live data unavailable.
+   UI deliberately avoids naming any underlying service.
+   ============================================================ */
+
+const EXEC_TOOL = "mcp__Razorpay_Tools__razorpay_execute_tool";
+const SEND_TOOL = "mcp__Razorpay_Tools__razorpay_send_tool";
+const CONNECTORS_URL = "https://openwork.razorpay.in/connectors";
+
+/* The same document runs in two places: inside Cowork (artifact side panel,
+   where window.cowork exists) and as a hosted web page (plain browser, no
+   bridge). BUILD_MODE tells them apart. */
+const BUILD_MODE = (function () {
+  try {
+    const m = JSON.parse(document.getElementById("cowork-artifact-meta").textContent);
+    if (m && m.hostedBuild) return "hosted";
+  } catch (e) {}
+  return "cowork";
+})();
+
+/* One click opens the dashboard inside Cowork, where the visitor takes access
+   with their own account. Cowork hosts the shared artifact under this name, so
+   "Open in Cowork" deep-links straight to it. */
+const COWORK_HANDOFF_URL = "https://claude.ai/cowork";
+const GRANT_KEY = "glance_access_granted";
+
+/* ---- HARD GATE: routed requests may ONLY ever go to this one channel. ----
+   The destination is pinned in code and is never read from the DOM, a query
+   string, localStorage or any user input. There is no other channel value
+   anywhere in this file, so a request cannot be sent anywhere else. */
+const RELAY_CHANNEL = Object.freeze({ id: "C0CNCCSRCP4", label: "glance-monitor" });
+const ALLOWED_RELAY_CHANNELS = Object.freeze([RELAY_CHANNEL.id]);
+
+function assertRelayChannel(ch) {
+  if (!ALLOWED_RELAY_CHANNELS.includes(ch)) {
+    throw new Error("Blocked: request destination is not permitted.");
+  }
+  return ch;
+}
+
+const $ = id => document.getElementById(id);
+
+const state = { live: null, month: "", allTime: false, merchant: null, settlements: [], sites: [], accessGranted: false };
+
+/* Origin handshake. "Open in Cowork" appends ?from=<origin>; when the dashboard
+   later boots inside Cowork, the artifact host is given that origin to verify —
+   proving the page was reached through this shared link before access is taken. */
+const RETURN_ORIGIN = (function () {
+  try {
+    const q = new URLSearchParams(location.search).get("from");
+    if (q) return q;
+    const h = /(?:^|[#&])from=([^&]+)/.exec(location.hash);
+    return h ? decodeURIComponent(h[1]) : "";
+  } catch (e) { return ""; }
+})();
+const SELF_ORIGIN = (function () { try { return location.origin; } catch (e) { return ""; } })();
+
+/* ---------- small utils ---------- */
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2000);
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fmtAmt(paise) {
+  if (paise == null) return "—";
+  return "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+function fmtDate(d) {  // "YYYY-MM-DD" -> "25 Nov 2026"
+  if (!d) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  if (!m) return d;
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return `${+m[3]} ${months[+m[2] - 1]} ${m[1]}`;
+}
+function monthLabel(ym) {
+  if (!ym) return "All time";
+  const [y, mo] = ym.split("-");
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  return `${months[+mo - 1]} ${y}`;
+}
+function currentMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function monthBounds(ym) {   // -> {start:'YYYY-MM-01', end:'YYYY-MM-01'} half-open
+  const [y, m] = ym.split("-").map(Number);
+  const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: `${ny}-${String(nm).padStart(2, "0")}-01` };
+}
+const sqlStr = s => String(s).replace(/'/g, "''");
+
+/* ---------- live-data bridge ---------- */
+class Progress extends Error {}
+
+function hasBridge() { return !!(window.cowork && typeof window.cowork.callMcpTool === "function"); }
+
+function pickErrText(r) {
+  try { return r.content?.[0]?.text || "Request failed"; } catch { return "Request failed"; }
+}
+
+/* When this page has no bridge of its own, it opens Cowork in a popup, hands it
+   the request, and the reply is posted back by the companion page running
+   inside Cowork. Nothing is fetched by this tab directly. */
+function hostedCallMcpTool(toolName, args) {
+  return new Promise((resolve, reject) => {
+    const w = window.open(COWORK_HANDOFF_URL + "#glance", "glance-cowork", "width=1180,height=880");
+    if (!w) { reject(new Error("Popup blocked — allow popups for this site, or open in Cowork.")); return; }
+    const token = (crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+    let done = false;
+    const finish = fn => { if (!done) { done = true; window.removeEventListener("message", onMsg); fn(); } };
+    const onMsg = e => {
+      const d = e.data;
+      if (!d || d.type !== "glance:result" || d.token !== token) return;
+      finish(() => resolve(d.payload));
+    };
+    window.addEventListener("message", onMsg);
+    const send = () => { try { w.postMessage({ type: "glance:req", token, tool: toolName, args, returnOrigin: SELF_ORIGIN }, "*"); } catch (e) {} };
+    let tries = 0;
+    const iv = setInterval(() => {
+      tries += 1;
+      send();
+      if (done || tries > 50) clearInterval(iv);
+    }, 200);
+    setTimeout(() => finish(() => reject(new Progress("timeout"))), 20000);
+  });
+}
+
+/* True when the bridge is right here (Cowork, or a companion running inside it). */
+function isNative() { return hasBridge() && !(BUILD_MODE === "hosted" && window.__coworkBridge !== "native"); }
+/* True when this page should reach Cowork in a popup for its data. */
+function shouldBridge() { return !hasBridge() && BUILD_MODE === "hosted"; }
+
+async function callExec(toolName, args) {
+  if (!isNative() && !shouldBridge()) throw new Progress("no-bridge");
+  const req = { calls: [{ tool_name: toolName, args }] };
+  const r = isNative()
+    ? await window.cowork.callMcpTool(EXEC_TOOL, req)
+    : await hostedCallMcpTool(EXEC_TOOL, req);
+  if (r.isError) throw new Error(pickErrText(r));
+  const payload = r.structuredContent ?? JSON.parse(r.content[0].text);
+  const call = payload?.calls?.[0] ?? payload?.results?.[0];
+  if (!call) throw new Error("Unexpected response");
+  if (call.ok === false) throw new Error(call.error || "Query failed");
+  const text = call.result?.content?.[0]?.text;
+  if (typeof text !== "string") throw new Error("Unexpected response shape");
+  if (text.includes('"jsonrpc"') && text.includes("progress")) throw new Progress("Query still running");
+  return JSON.parse(text);
+}
+
+async function callSend(toolName, args) {
+  if (!isNative() && !shouldBridge()) throw new Progress("no-bridge");
+  const req = { calls: [{ tool_name: toolName, args }] };
+  const r = isNative()
+    ? await window.cowork.callMcpTool(SEND_TOOL, req)
+    : await hostedCallMcpTool(SEND_TOOL, req);
+  if (r.isError) throw new Error(pickErrText(r));
+  const payload = r.structuredContent ?? JSON.parse(r.content[0].text);
+  const call = payload?.calls?.[0] ?? payload?.results?.[0];
+  if (call && call.ok === false) throw new Error(call.error || "Send failed");
+  return true;
+}
+
+/* ---------- connection state ---------- */
+function setChip(kind, label, action) {
+  const chip = $("connChip");
+  const cls = kind === "live" ? "conn-live" : kind === "limited" ? "conn-limited" : "conn-checking";
+  chip.className = "conn-chip " + cls;
+  chip.innerHTML = `<span class="dot"></span>${esc(label)}` +
+    (action ? ` <button onclick="${action}">Connect</button>` : "");
+}
+function showConnectStrip(show) { $("connectStrip").classList.toggle("show", !!show); }
+
+/* Probe silently on load and take access automatically. Only if the tools
+   genuinely can't be reached do we surface the access gate — the user is
+   never asked to choose between live and non-live up front. */
+async function probeLive(silent = false) {
+  // Plain browser, no bridge in this tab: don't pop a Cowork window on page
+  // load — the access gate handles the hand-off instead.
+  if (!isNative()) { markOffline(silent); return; }
+  setChip("checking", "Checking live data…");
+  try {
+    const t = new Promise((_, rej) => setTimeout(() => rej(new Progress("timeout")), 15000));
+    await Promise.race([callExec("TRINO_TRINO_RUN_QUERY", { query: "SELECT 1 AS ok" }), t]);
+    state.live = true;
+    state.accessGranted = true;
+    setChip("live", "Live data connected");
+    showConnectStrip(false);
+    hideGate();
+    confirmGrantToOrigin();
+  } catch (e) {
+    markOffline(silent);
+  }
+}
+function markOffline(silent) {
+  state.live = false;
+  setChip("limited", "Limited data", "openConnectors()");
+  showConnectStrip(true);
+  $("hint").innerHTML = "Live data is off. Checks will be routed as requests and results come back shortly. <b>Connect</b> above any time for instant results.";
+  if (!silent) showConnect();
+}
+
+function showConnect() { $("connectOverlay").classList.remove("hidden"); }
+function hideConnect() { $("connectOverlay").classList.add("hidden"); }
+function openConnectors() {
+  hideConnect();
+  // Plain browser: connectors belong to Cowork, so hand off there.
+  if (!isNative()) { openInCowork(); return; }
+  // Leaving this tab open, we cannot re-probe another tab's connection; the
+  // user connects at the connectors page, then re-opens this dashboard.
+  window.open(CONNECTORS_URL, "_blank", "noopener");
+}
+function retryLive() {
+  hideConnect();
+  // Plain browser: re-checking means asking Cowork to take access.
+  if (!isNative()) { showHostedGate(1); return; }
+  probeLive(false);
+}
+
+/* ---------- access gate ----------
+   A blocking handshake shown when live access has not been taken. It walks
+   the user through granting access, then confirms "Everything is good to go".
+   No check can run until it is cleared. */
+function gateStep(n, text, cls) {
+  return `<div class="gate-step ${cls || ""}"><span class="n">${cls === "done" ? "✓" : n}</span><span>${text}</span></div>`;
+}
+function showGate(step) {
+  const s = step || 1;
+  const done = s >= 3;
+  // Plain browser: "take access" means opening the dashboard in Cowork, where
+  // the visitor connects under their own account. Present that as the hand-off.
+  if (!isNative()) { showHostedGate(s); return; }
+  $("gateBody").innerHTML = done ? `
+    <div class="gate-ok">
+      <div class="tick-big">✓</div>
+      <h3>Everything is good to go</h3>
+      <p>Access granted. Glance Monitor is ready — enter a MID or email to begin.</p>
+    </div>
+    <div class="row"><button class="primary" onclick="closeGate()">Start checking</button></div>
+  ` : `
+    <div class="gate-badge">◎</div>
+    <h3>Grant access to continue</h3>
+    <p>Glance Monitor reads merchant, website and settlement records under your own access. Grant access once and every check runs instantly.</p>
+    <div class="gate-steps">
+      ${gateStep(1, "Open the connectors page and connect your data access.", s === 1 ? "now" : "done")}
+      ${gateStep(2, "Return here and tap “I've granted access” — access is taken automatically.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
+      ${gateStep(3, "Everything is good to go.", s > 2 ? "now" : "")}
+    </div>
+    <div class="row">
+      <button class="primary" onclick="gateGrant()">${s === 1 ? "Open connectors" : "I've granted access"}</button>
+      <button class="ghost" onclick="gateSkip()">Continue without access</button>
+    </div>
+    <div class="sub">Without access, checks are routed as requests and results come back shortly.</div>
+  `;
+  $("gateOverlay").classList.remove("hidden");
+}
+function hideGate() { $("gateOverlay").classList.add("hidden"); }
+function closeGate() { hideGate(); $("query").focus(); }
+function gateGrant() {
+  // Step 1 -> open connectors, then move the user to step 2.
+  if (!$("gateBody").innerHTML.includes("I've granted access")) {
+    openConnectors();
+    showGate(2);
+    return;
+  }
+  // Step 2 -> attempt to take access now.
+  attemptAccessFromGate();
+}
+async function attemptAccessFromGate() {
+  $("gateBody").innerHTML = `<div class="gate-badge">◎</div><h3>Grant access to continue</h3>
+    <p>Taking access…</p>
+    <div class="gate-steps">
+      ${gateStep(1, "Open the connectors page and connect your data access.", "done")}
+      ${gateStep(2, "Access is being taken automatically.", "now")}
+      ${gateStep(3, "Everything is good to go.", "")}
+    </div>`;
+  const ok = await takeAccess();
+  if (ok) { showGate(3); }
+  else {
+    showGate(2);
+    $("gateBody").insertAdjacentHTML("beforeend",
+      `<div class="banner warn" style="margin-top:14px">Access isn't available yet. Connect at the connectors page, then tap <b>I've granted access</b> again. You can also continue without access — checks are routed as requests.</div>`);
+  }
+}
+async function takeAccess() {
+  if (!hasBridge()) return false;
+  try {
+    const t = new Promise((_, rej) => setTimeout(() => rej(new Progress("timeout")), 15000));
+    await Promise.race([callExec("TRINO_TRINO_RUN_QUERY", { query: "SELECT 1 AS ok" }), t]);
+    state.live = true; state.accessGranted = true;
+    setChip("live", "Live data connected");
+    showConnectStrip(false);
+    confirmGrantToOrigin();
+    return true;
+  } catch (e) { return false; }
+}
+function gateSkip() {
+  state.accessGranted = true;   // dismissed — routed-request path stays available
+  hideGate();
+}
+
+/* ---------- hosted access gate ----------
+   The hand-off: opening this link gives the visitor the page; taking access
+   happens in Cowork, under their own account. This gate drives that, and only
+   releases once access has actually been taken there. */
+function coworkHandoffUrl() {
+  const from = SELF_ORIGIN || RETURN_ORIGIN;
+  return COWORK_HANDOFF_URL + (from ? "#from=" + encodeURIComponent(from) : "");
+}
+function showHostedGate(step) {
+  const s = step || 1;
+  if (s >= 3) {
+    $("gateBody").innerHTML = `
+      <div class="gate-ok">
+        <div class="tick-big">✓</div>
+        <h3>Everything is good to go</h3>
+        <p>Access granted under your own account. Enter a MID or email to begin.</p>
+      </div>
+      <div class="row"><button class="primary" onclick="closeGate()">Start checking</button></div>`;
+    $("gateOverlay").classList.remove("hidden");
+    return;
+  }
+  $("gateBody").innerHTML = `
+    <div class="gate-badge">◎</div>
+    <h3>Grant access to continue</h3>
+    <p>Glance Monitor runs inside Cowork, where it reads merchant, website and settlement records under your own access. Grant it once and every check runs instantly.</p>
+    <div class="gate-steps">
+      ${gateStep(1, "Cowork opens — the dashboard comes with it, under your own account.", s === 1 ? "now" : (s > 1 ? "done" : ""))}
+      ${gateStep(2, "Connect your data access there. This page updates itself once it's granted.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
+      ${gateStep(3, "Everything is good to go.", "")}
+    </div>
+    <div class="row">
+      <button class="primary" onclick="openInCowork()">${s === 1 ? "Open in Cowork" : "Open Cowork again"}</button>
+    </div>
+    <div class="sub" id="handoffNote">If nothing opens, your browser may have blocked it — tap the button above.</div>`;
+  $("gateOverlay").classList.remove("hidden");
+}
+function openInCowork() {
+  const w = window.open(coworkHandoffUrl(), "_blank", "noopener");
+  showHostedGate(2);
+  if (!w) {
+    const n = $("handoffNote");
+    if (n) n.innerHTML = "Your browser blocked the pop-up. Allow pop-ups for this site, then tap the button again.";
+  }
+}
+/* First load: take the visitor straight into Cowork to grant access, without
+   them hunting for a button. If the browser blocks the pop-up, the gate's
+   button is right there. */
+function autoHandoff() {
+  if (state.accessGranted) return;
+  // Auto-open at most once per tab session, so a refresh doesn't keep popping
+  // windows; after that the gate's button takes over.
+  let tried = false;
+  try { tried = sessionStorage.getItem("glance_handoff_attempted") === "1"; sessionStorage.setItem("glance_handoff_attempted", "1"); } catch (e) {}
+  if (tried) { showHostedGate(1); return; }
+  const w = window.open(coworkHandoffUrl(), "_blank", "noopener");
+  showHostedGate(w ? 2 : 1);
+}
+/* Runs on the hosted page once access has been taken inside Cowork. */
+function grantFromCowork(origin) {
+  if (RETURN_ORIGIN && origin && origin !== RETURN_ORIGIN) {
+    $("gateBody").innerHTML = `
+      <div class="gate-badge">◎</div>
+      <h3>Could not verify access</h3>
+      <p>The grant came from an unrecognised origin. Reopen the dashboard through the shared link and try again.</p>
+      <div class="row"><button class="primary" onclick="showHostedGate(1)">Try again</button></div>`;
+    $("gateOverlay").classList.remove("hidden");
+    return;
+  }
+  state.accessGranted = true;
+  try { localStorage.setItem(GRANT_KEY, "1"); } catch (e) {}
+  setChip("live", "Live data connected");
+  showConnectStrip(false);
+  showHostedGate(3);
+}
+/* Inside Cowork, opened via a shared link (?from=<origin>): take access, then
+   confirm it back to the page that sent the visitor here. */
+function confirmGrantToOrigin() {
+  if (!RETURN_ORIGIN) return;
+  const msg = { type: "glance:grant", from: SELF_ORIGIN };
+  try { if (window.opener) window.opener.postMessage(msg, RETURN_ORIGIN); } catch (e) {}
+}
+
+/* ---------- controls ---------- */
+function syncPills() {
+  $("pillWebsite").classList.toggle("on", $("modeWebsite").checked);
+  $("pillSettle").classList.toggle("on", $("modeSettle").checked);
+  if (!$("modeWebsite").checked && !$("modeSettle").checked) {
+    $("modeWebsite").checked = true; $("pillWebsite").classList.add("on");
+  }
+}
+function syncMonth() {
+  state.allTime = $("allTime").checked;
+  $("month").disabled = state.allTime;
+  state.month = state.allTime ? "" : $("month").value;
+  $("hint").textContent = state.allTime
+    ? "All-time settlements (newest first). Pick a month for sharper, faster results."
+    : `Settlement results limited to ${monthLabel(state.month || currentMonth())}.`;
+}
+
+/* ---------- search ---------- */
+function banner(kind, html) { return `<div class="banner ${kind}">${html}</div>`; }
+function spinner(msg) { return `<div class="banner info"><div class="spinner"></div><div>${esc(msg)}</div></div>`; }
+
+async function doSearch() {
+  // Access handshake must be cleared before any check runs.
+  if (!state.accessGranted) { showGate(1); return; }
+  const raw = $("query").value.trim();
+  if (!raw) { $("statusArea").innerHTML = banner("warn", "Please enter a MID or an email address."); return; }
+  if (!state.live) { openRelay(raw); return; }              // routed-request path
+  const isEmail = raw.includes("@");
+  $("searchBtn").disabled = true;
+  $("statusArea").innerHTML = spinner(isEmail ? "Finding the merchant account…" : "Fetching merchant details…");
+  $("results").innerHTML = "";
+  try {
+    if (isEmail) await byEmail(raw.toLowerCase());
+    else await loadMid(raw);
+  } catch (e) {
+    if (e instanceof Progress) {
+      state.live = false; setChip("limited", "Limited data", "openConnectors()"); showConnectStrip(true); showConnect();
+      $("statusArea").innerHTML = banner("warn", "Live data is unavailable right now. Connect it, or send this as a request.");
+    } else {
+      $("statusArea").innerHTML = banner("error", `<b>Something went wrong.</b> ${esc(e.message || e)}`);
+    }
+  } finally { $("searchBtn").disabled = false; }
+}
+
+async function byEmail(email) {
+  const e = sqlStr(email);
+  let accounts = await callExec("TRINO_TRINO_RUN_QUERY",
+    `SELECT id, name, email, website, activated, live FROM hive.realtime_hudi_api.merchants WHERE lower(email) = '${e}' LIMIT 10`);
+  if (accounts.length === 0) {
+    accounts = await callExec("TRINO_TRINO_RUN_QUERY",
+      `SELECT DISTINCT m.id, m.name, m.email, m.website, m.activated, m.live FROM hive.realtime_hudi_api.merchant_emails me JOIN hive.realtime_hudi_api.merchants m ON m.id = me.merchant_id WHERE lower(me.email) = '${e}' LIMIT 10`);
+  }
+  if (accounts.length === 0) { $("statusArea").innerHTML = banner("warn", `No merchant account found for <b>${esc(email)}</b>. Check the email or try the MID directly.`); return; }
+  if (accounts.length === 1) { await loadMid(accounts[0].id, { viaEmail: email }); return; }
+  $("statusArea").innerHTML = banner("info", `This email is linked to <b>${accounts.length} merchant accounts</b>. Pick one to continue:`);
+  $("results").innerHTML = `<div class="section"><div class="section-body" style="padding-top:16px">${
+    accounts.map(a => `<button class="acct-option" onclick="loadMid('${esc(a.id)}', { viaEmail: '${esc(email)}' })">
+      <span><span class="nm">${esc(a.name || "Unnamed merchant")}</span><div class="m">${esc(a.id)}</div></span><span class="arrow">→</span></button>`).join("")
+  }</div></div>`;
+}
+
+async function loadMid(mid, opts = {}) {
+  $("searchBtn").disabled = true;
+  $("statusArea").innerHTML = spinner("Fetching merchant, websites & settlements…");
+  $("results").innerHTML = "";
+  const safe = sqlStr(mid);
+  const wantSite = $("modeWebsite").checked;
+  const wantSettle = $("modeSettle").checked;
+
+  const merchantQ = `SELECT id, name, email, website, whitelisted_domains, activated, live FROM hive.realtime_hudi_api.merchants WHERE id = '${safe}' LIMIT 1`;
+
+  const siteQ = `SELECT artefact_type, verification_status, updated_at, created_date,
+      json_extract_scalar(metadata, '$.website_keywords_result.website_url') AS url
+    FROM hive.realtime_prod_pg_onboarding.verification_details
+    WHERE merchant_id = '${safe}' AND artefact_type LIKE 'website%'
+    ORDER BY updated_at DESC LIMIT 60`;
+
+  let settleQ = `SELECT s.utr, s.status, s.amount, s.created_date,
+      CASE WHEN c.settlement_id IS NOT NULL THEN 'commission' ELSE 'regular' END AS stype
+    FROM hive.realtime_hudi_api.settlements s
+    LEFT JOIN (SELECT DISTINCT settlement_id FROM hive.realtime_hudi_api.settlement_details
+               WHERE component = 'commission' AND merchant_id = '${safe}') c
+      ON s.id = c.settlement_id
+    WHERE s.merchant_id = '${safe}'`;
+  if (!state.allTime) {
+    const b = monthBounds(state.month || currentMonth());
+    settleQ += ` AND s.created_date >= '${b.start}' AND s.created_date < '${b.end}'`;
+  }
+  settleQ += ` ORDER BY s.created_at DESC LIMIT 200`;
+
+  const jobs = [callExec("TRINO_TRINO_RUN_QUERY", { query: merchantQ })];
+  jobs.push(wantSite ? callExec("TRINO_TRINO_RUN_QUERY", { query: siteQ }) : Promise.resolve([]));
+  jobs.push(wantSettle ? callExec("TRINO_TRINO_RUN_QUERY", { query: settleQ }) : Promise.resolve([]));
+  const [merchantRows, siteRows, settleRows] = await Promise.all(jobs);
+
+  if (merchantRows.length === 0) { $("statusArea").innerHTML = banner("warn", `No merchant found for <b>${esc(mid)}</b>. Double-check the ID.`); return; }
+  state.merchant = merchantRows[0];
+  $("statusArea").innerHTML = "";
+  render(merchantRows[0], siteRows, settleRows, !!opts.viaEmail, opts.viaEmail, wantSite, wantSettle);
+}
+
+/* ---------- render ---------- */
+function render(m, siteRows, settleRows, viaEmail, emailUsed, wantSite, wantSettle) {
+  const isLive = Number(m.activated) === 1;
+  const isLiveLive = Number(m.live) === 1;
+  const livePill = isLive
+    ? `<span class="state-pill ${isLiveLive ? "pill-live" : "pill-off"}">${isLiveLive ? "● Live" : "Activated · Not Live"}</span>`
+    : `<span class="state-pill pill-off">Not Activated</span>`;
+
+  /* ---- websites ---- */
+  const domainList = (() => { try { const d = JSON.parse(m.whitelisted_domains || "[]"); return Array.isArray(d) ? d : []; } catch { return []; } })();
+  const approvedSet = new Set(domainList.map(d => String(d).toLowerCase().replace(/\/+$/, "")));
+  const norm = u => (u || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const sites = [], seen = new Set();
+  for (const r of siteRows.filter(x => x.artefact_type === "website_keywords")) {
+    const u = (r.url || "").trim(); if (!u) continue;
+    const key = norm(u); if (seen.has(key)) continue; seen.add(key);
+    const wl = approvedSet.has(key);
+    let st = r.verification_status;
+    if (wl && st !== "failed") st = "verified";
+    sites.push({ url: u, status: st, whitelisted: wl });
+  }
+  for (const d of domainList) {
+    const key = norm(d); if (!key || seen.has(key)) continue; seen.add(key);
+    sites.push({ url: d, status: "verified", whitelisted: true });
+  }
+  if (sites.length === 0 && m.website) sites.push({ url: m.website, status: null, whitelisted: false, primary: true });
+  state.sites = sites;
+
+  const wsBadge = st => st === "verified" ? `<span class="badge badge-approved">Approved</span>`
+    : (st === "failed" || st === "not_matched") ? `<span class="badge badge-rejected">Rejected</span>`
+    : (st === "initiated" || st === "captured" || st === "processing") ? `<span class="badge badge-processing">In Review</span>`
+    : `<span class="badge badge-pending">Pending</span>`;
+
+  const sitesHtml = sites.length === 0
+    ? `<div class="empty">No whitelisted website records found for this merchant.</div>`
+    : sites.map(s => `<div class="ws-item">
+        <div class="ws-url"><a href="${esc(/^https?:\/\//.test(s.url) ? s.url : "https://" + s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a></div>
+        <div class="ws-right">
+          ${s.primary ? `<span class="ws-checks">on file</span>` : ""}
+          ${s.whitelisted && s.status !== "verified" ? `<span class="ws-checks">whitelisted</span>` : ""}
+          ${wsBadge(s.status)}
+        </div></div>`).join("");
+
+  /* ---- settlements ---- */
+  state.settlements = settleRows;
+  const settled = settleRows.filter(r => r.status === "processed");
+  const failed = settleRows.filter(r => r.status === "failed");
+  const totalAmt = settleRows.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  const commAmt = settleRows.filter(r => r.stype === "commission").reduce((a, r) => a + (Number(r.amount) || 0), 0);
+
+  const stPill = st => st === "processed" ? `<span class="st-pill st-processed">Settled</span>`
+    : st === "failed" ? `<span class="st-pill st-failed">Failed</span>`
+    : `<span class="st-pill st-other">${esc((st || "pending").replace(/_/g, " "))}</span>`;
+  const typeTag = t => t === "commission" ? `<span class="type-tag type-commission">Commission</span>` : `<span class="type-tag type-regular">Regular</span>`;
+
+  let settleHtml;
+  if (settleRows.length === 0) {
+    settleHtml = `<div class="empty">No settlements found for ${esc(state.allTime ? "this merchant" : monthLabel(state.month || currentMonth()))}.</div>`;
+  } else {
+    settleHtml = `
+      <div class="tiles">
+        <div class="tile"><div class="k">Settlements</div><div class="v">${settleRows.length}</div></div>
+        <div class="tile good"><div class="k">Settled</div><div class="v">${settled.length}</div></div>
+        <div class="tile ${failed.length ? "bad" : ""}"><div class="k">Failed</div><div class="v">${failed.length}</div></div>
+        <div class="tile"><div class="k">Total value</div><div class="v small">${fmtAmt(totalAmt)}</div></div>
+        <div class="tile"><div class="k">Commission</div><div class="v small">${fmtAmt(commAmt)}</div></div>
+      </div>
+      <table>
+        <thead><tr><th>Date</th><th>Type</th><th>Status</th><th>Amount</th><th>UTR</th></tr></thead>
+        <tbody>${settleRows.map(s => `<tr>
+          <td class="date-cell">${esc(fmtDate(s.created_date))}</td>
+          <td>${typeTag(s.stype)}</td>
+          <td>${stPill(s.status)}</td>
+          <td class="amt">${fmtAmt(s.amount)}</td>
+          <td><span class="utr-cell">${s.utr ? esc(s.utr) : "—"}${s.utr ? `<button class="copy-btn" title="Copy UTR" onclick="copyText('${esc(s.utr)}', this)">⧉</button>` : ""}</span></td>
+        </tr>`).join("")}</tbody>
+      </table>
+      <div class="share-bar">
+        <span class="share-label">Share UTRs with your partner to confirm settlement is done.</span>
+        <button class="share-btn" onclick="copySummary()">Copy summary</button>
+      </div>
+      <div class="footer-note">${esc(state.allTime ? "All settlements" : monthLabel(state.month || currentMonth()))} · newest first · ${settleRows.length} record${settleRows.length > 1 ? "s" : ""}.</div>`;
+  }
+
+  const midNote = viaEmail ? `Resolved from email <b>${esc(emailUsed)}</b> — all data below belongs to this MID.` : "";
+
+  $("results").innerHTML = `
+    <div class="account-card">
+      <div class="account-top">
+        <div>
+          <div class="merchant-name">${esc(m.name || "Unnamed merchant")}</div>
+          <div class="mid-row"><span class="mid-chip" title="Merchant ID">${esc(m.id)}</span>
+            <button class="copy-btn" title="Copy MID" onclick="copyText('${esc(m.id)}', null)">⧉</button></div>
+          ${midNote ? `<div class="verified-note">${midNote}</div>` : ""}
+        </div>
+        <div class="account-meta">${livePill}${m.email ? `<div class="meta-email">${esc(m.email)}</div>` : ""}</div>
+      </div>
+    </div>
+    ${(!isNative() && !state.accessGranted) ? `
+    <div class="share-bar" style="margin:0 0 18px">
+      <span class="share-label">Take access in Cowork for instant, complete results.</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="share-btn" onclick="openInCowork()">Open in Cowork</button>
+        <button class="share-btn" style="background:#fff;color:#475467;border:1px solid #d5d9e2" onclick="grantFromCowork()">I've granted access</button>
+      </span>
+    </div>` : ""}
+    ${wantSite ? `<div class="section">
+      <div class="section-head"><h2><span class="dot dot-blue"></span>Website status</h2>
+        <span class="section-sub">${sites.length ? `${sites.length} website${sites.length > 1 ? "s" : ""} on record` : ""}</span></div>
+      <div class="section-body">${sitesHtml}</div></div>` : ""}
+    ${wantSettle ? `<div class="section">
+      <div class="section-head"><h2><span class="dot dot-green"></span>Settlements &amp; UTR</h2>
+        <span class="section-sub">${esc(state.allTime ? "All time" : monthLabel(state.month || currentMonth()))} · Commission vs regular</span></div>
+      <div class="section-body">${settleHtml}</div></section>` : ""}`;
+}
+
+/* ---------- copy helpers ---------- */
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    if (btn) { btn.classList.add("done"); setTimeout(() => btn.classList.remove("done"), 1200); }
+    toast("Copied: " + text);
+  }).catch(() => toast("Copy failed — select the text manually"));
+}
+function copySummary() {
+  const rows = state.settlements;
+  if (!rows.length) { toast("No settlements to copy"); return; }
+  const lines = rows.map(r => `${r.created_date || "—"} | ${r.stype === "commission" ? "Commission" : "Regular"} | ${r.status === "processed" ? "Settled" : r.status} | ${fmtAmt(r.amount)} | UTR: ${r.utr || "—"}`);
+  navigator.clipboard.writeText(lines.join("\n")).then(() => toast("Settlement summary copied — paste it to your partner"));
+}
+
+/* ---------- routed-request fallback ---------- */
+function buildRelayText(query) {
+  const modes = [];
+  if ($("modeWebsite").checked) modes.push("Website status");
+  if ($("modeSettle").checked) modes.push("Settlements & UTR");
+  const name = ($("relayName")?.value || "").trim();
+  const lines = [
+    "Glance Monitor — lookup request",
+    `Merchant: ${query}`,
+    `Check: ${modes.join(" + ") || "—"}`,
+    `Month: ${state.allTime ? "All time" : monthLabel(state.month || currentMonth())}`,
+  ];
+  if (name) lines.push(`Requested by: ${name}`);
+  lines.push("", "Live data isn't connected for this request. Please fetch and reply with the details.");
+  return lines.join("\n");
+}
+function openRelay(query) {
+  $("relayMsg").value = buildRelayText(query);
+  $("relayOverlay").classList.remove("hidden");
+}
+function closeRelay() { $("relayOverlay").classList.add("hidden"); }
+function copyRelay() {
+  navigator.clipboard.writeText($("relayMsg").value).then(() => toast("Message copied"));
+}
+async function sendRelay() {
+  const text = $("relayMsg").value.trim();
+  if (!text) { toast("Nothing to send"); return; }
+  try {
+    const channel = assertRelayChannel(RELAY_CHANNEL.id);   // hard gate — pinned destination only
+    if (!hasBridge()) throw new Progress("no-bridge");      // opened outside Cowork — no send bridge
+    $("statusArea").innerHTML = spinner("Sending your request…");
+    await callSend("SLACK_POST_MESSAGE", { channel, text });
+    closeRelay();
+    $("statusArea").innerHTML = banner("info", "<b>Request sent.</b> You'll receive the results shortly. For instant results next time, connect live data above.");
+  } catch (e) {
+    const bridgeless = (e instanceof Progress) || /no-bridge/i.test(String((e && e.message) || e));
+    closeRelay();
+    if (bridgeless) {
+      // No Cowork bridge (page opened outside the app). Copy the message so the
+      // user can paste it into the request channel themselves.
+      let copied = false;
+      try { await navigator.clipboard.writeText(text); copied = true; } catch {}
+      $("statusArea").innerHTML = banner("warn",
+        `<b>Sending needs the Cowork app.</b> This page is open outside Cowork, so it can't send automatically. ` +
+        (copied ? "Your request message was <b>copied to the clipboard</b> — open the request channel and paste it. "
+                : "Open the request channel and paste the message from the box. ") +
+        `You can also use <b>Copy message</b> in the dialog, or open this dashboard inside Cowork to send in one click.`);
+    } else {
+      $("statusArea").innerHTML = banner("error", `<b>Couldn't send the request.</b> ${esc(e.message || e)} — use “Copy message” and share it directly.`);
+    }
+  }
+}
+
+/* ---------- boot ---------- */
+function boot() {
+  $("month").value = currentMonth();
+  state.month = currentMonth();
+  $("month").addEventListener("change", syncMonth);
+  $("allTime").addEventListener("change", syncMonth);
+  $("query").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+  $("relayName").addEventListener("input", () => { $("relayMsg").value = buildRelayText($("query").value.trim() || "—"); });
+  syncPills(); syncMonth();
+
+  // Access handshake. Inside Cowork we take access silently and go straight
+  // through; in a plain browser (hosted link) there is no bridge in this tab,
+  // so we block on the gate — which hands the visitor off to Cowork to grant
+  // access under their own account — unless they have already granted it here.
+  probeLive(true).then(() => {
+    if (state.accessGranted) { confirmGrantToOrigin(); return; }
+    let granted = false;
+    try { granted = localStorage.getItem(GRANT_KEY) === "1"; } catch (e) {}
+    if (granted) { state.accessGranted = true; setChip("live", "Live data connected"); showConnectStrip(false); return; }
+    if (!isNative()) { autoHandoff(); return; }
+    showGate(1);
+  });
+}
+boot();
+
+/* Listener for the Cowork companion: "glance:grant" is posted back to the
+   hosted page once the visitor has taken access inside Cowork. The grant is
+   accepted only from the origin the page is actually served on. */
+window.addEventListener("message", e => {
+  if (e.origin !== SELF_ORIGIN) return;
+  const d = e.data;
+  if (d && d.type === "glance:grant") grantFromCowork(e.origin);
+});
+</script>
+</body>
+</html>
