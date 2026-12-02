@@ -363,10 +363,10 @@ const BUILD_MODE = (function () {
   return "cowork";
 })();
 
-/* One click opens the dashboard inside Cowork, where the visitor takes access
-   with their own account. Cowork hosts the shared artifact under this name, so
-   "Open in Cowork" deep-links straight to it. */
-const COWORK_HANDOFF_URL = "https://claude.ai/cowork";
+/* One click takes the visitor straight into the Cowork desktop app they already
+   have installed and signed in — no browser, no re-download, no re-connect. The
+   app registers the claude:// scheme, so a public link can hand off to it. */
+const COWORK_SCHEME = "claude://cowork";
 const GRANT_KEY = "glance_access_granted";
 
 /* ---- HARD GATE: routed requests may ONLY ever go to this one channel. ----
@@ -445,31 +445,12 @@ function pickErrText(r) {
   try { return r.content?.[0]?.text || "Request failed"; } catch { return "Request failed"; }
 }
 
-/* When this page has no bridge of its own, it opens Cowork in a popup, hands it
-   the request, and the reply is posted back by the companion page running
-   inside Cowork. Nothing is fetched by this tab directly. */
-function hostedCallMcpTool(toolName, args) {
-  return new Promise((resolve, reject) => {
-    const w = window.open(COWORK_HANDOFF_URL + "#glance", "glance-cowork", "width=1180,height=880");
-    if (!w) { reject(new Error("Popup blocked — allow popups for this site, or open in Cowork.")); return; }
-    const token = (crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
-    let done = false;
-    const finish = fn => { if (!done) { done = true; window.removeEventListener("message", onMsg); fn(); } };
-    const onMsg = e => {
-      const d = e.data;
-      if (!d || d.type !== "glance:result" || d.token !== token) return;
-      finish(() => resolve(d.payload));
-    };
-    window.addEventListener("message", onMsg);
-    const send = () => { try { w.postMessage({ type: "glance:req", token, tool: toolName, args, returnOrigin: SELF_ORIGIN }, "*"); } catch (e) {} };
-    let tries = 0;
-    const iv = setInterval(() => {
-      tries += 1;
-      send();
-      if (done || tries > 50) clearInterval(iv);
-    }, 200);
-    setTimeout(() => finish(() => reject(new Progress("timeout"))), 20000);
-  });
+/* The hosted page never fetches anything itself. Data is only ever read inside
+   the Cowork desktop app (or, in a request-only session, routed as a request).
+   There is deliberately no browser-side fetch path: a plain tab cannot reach
+   the data, so the page's job is to hand the visitor to the app. */
+function hostedCallMcpTool() {
+  return Promise.reject(new Progress("no-bridge"));
 }
 
 /* True when the bridge is right here (Cowork, or a companion running inside it). */
@@ -649,9 +630,19 @@ function gateSkip() {
    The hand-off: opening this link gives the visitor the page; taking access
    happens in Cowork, under their own account. This gate drives that, and only
    releases once access has actually been taken there. */
+/* The deep link handed to the desktop app. `claude://cowork` routes the app to
+   its cowork surface — the same place the dashboard runs. */
 function coworkHandoffUrl() {
-  const from = SELF_ORIGIN || RETURN_ORIGIN;
-  return COWORK_HANDOFF_URL + (from ? "#from=" + encodeURIComponent(from) : "");
+  return COWORK_SCHEME;
+}
+/* Open the already-installed Cowork desktop app directly. On the open web we
+   navigate to the claude:// scheme — the OS routes it to the app (no download,
+   no browser sign-in, no re-connecting). A same-tab scheme navigation is not
+   pop-up-blocked, so the app opens without a permission prompt. */
+function openInCowork() {
+  try { window.location.href = coworkHandoffUrl(); } catch (e) {}
+  // If no handler was registered the page simply stays put; offer the fallback.
+  setTimeout(() => { const n = $("handoffNote"); if (n && document.visibilityState === "visible") n.textContent = "Cowork didn't open? Make sure the desktop app is installed and signed in, then tap the button again."; }, 1600);
 }
 function showHostedGate(step) {
   const s = step || 1;
@@ -669,38 +660,25 @@ function showHostedGate(step) {
   $("gateBody").innerHTML = `
     <div class="gate-badge">◎</div>
     <h3>Grant access to continue</h3>
-    <p>Glance Monitor runs inside Cowork, where it reads merchant, website and settlement records under your own access. Grant it once and every check runs instantly.</p>
+    <p>Glance Monitor runs inside Cowork, where it reads merchant, website and settlement records under your own access. Cowork is already installed and signed in — one tap opens it with this dashboard, using your existing login and connectors. No download, no setup.</p>
     <div class="gate-steps">
-      ${gateStep(1, "Cowork opens — the dashboard comes with it, under your own account.", s === 1 ? "now" : (s > 1 ? "done" : ""))}
-      ${gateStep(2, "Connect your data access there. This page updates itself once it's granted.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
+      ${gateStep(1, "Your Cowork app opens with the dashboard, under your own account.", s === 1 ? "now" : (s > 1 ? "done" : ""))}
+      ${gateStep(2, "It takes your existing access there. This page updates itself once it's granted.", s === 2 ? "now" : (s > 2 ? "done" : ""))}
       ${gateStep(3, "Everything is good to go.", "")}
     </div>
     <div class="row">
       <button class="primary" onclick="openInCowork()">${s === 1 ? "Open in Cowork" : "Open Cowork again"}</button>
     </div>
-    <div class="sub" id="handoffNote">If nothing opens, your browser may have blocked it — tap the button above.</div>`;
+    <div class="sub" id="handoffNote">Opens the desktop app directly — no browser tab, no re-login.</div>`;
   $("gateOverlay").classList.remove("hidden");
 }
-function openInCowork() {
-  const w = window.open(coworkHandoffUrl(), "_blank", "noopener");
-  showHostedGate(2);
-  if (!w) {
-    const n = $("handoffNote");
-    if (n) n.innerHTML = "Your browser blocked the pop-up. Allow pop-ups for this site, then tap the button again.";
-  }
-}
-/* First load: take the visitor straight into Cowork to grant access, without
-   them hunting for a button. If the browser blocks the pop-up, the gate's
-   button is right there. */
+/* First load in a plain browser: the visitor is one tap from the app. We show
+   the gate — which puts "Open Cowork" front and centre — rather than firing a
+   scheme navigation on load, because browsers require a user gesture for that.
+   The tap then routes straight into the desktop app they already have. */
 function autoHandoff() {
   if (state.accessGranted) return;
-  // Auto-open at most once per tab session, so a refresh doesn't keep popping
-  // windows; after that the gate's button takes over.
-  let tried = false;
-  try { tried = sessionStorage.getItem("glance_handoff_attempted") === "1"; sessionStorage.setItem("glance_handoff_attempted", "1"); } catch (e) {}
-  if (tried) { showHostedGate(1); return; }
-  const w = window.open(coworkHandoffUrl(), "_blank", "noopener");
-  showHostedGate(w ? 2 : 1);
+  showHostedGate(1);
 }
 /* Runs on the hosted page once access has been taken inside Cowork. */
 function grantFromCowork(origin) {
@@ -928,9 +906,9 @@ function render(m, siteRows, settleRows, viaEmail, emailUsed, wantSite, wantSett
     </div>
     ${(!isNative() && !state.accessGranted) ? `
     <div class="share-bar" style="margin:0 0 18px">
-      <span class="share-label">Take access in Cowork for instant, complete results.</span>
+      <span class="share-label">Open the Cowork app for instant, complete results — it's already installed and signed in.</span>
       <span style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="share-btn" onclick="openInCowork()">Open in Cowork</button>
+        <button class="share-btn" onclick="openInCowork()">Open in Cowork app</button>
         <button class="share-btn" style="background:#fff;color:#475467;border:1px solid #d5d9e2" onclick="grantFromCowork()">I've granted access</button>
       </span>
     </div>` : ""}
